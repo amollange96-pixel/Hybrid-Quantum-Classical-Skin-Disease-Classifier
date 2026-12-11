@@ -111,7 +111,7 @@ app = FastAPI(title="Skin Lesion Differential Screening & EXAI API")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.getenv("ALLOWED_ORIGINS", "*").split(","),
-    allow_methods=["POST", "GET"],
+    allow_methods=["POST", "GET", "OPTIONS"],
     allow_headers=["*"]
 )
 

@@ -135,6 +135,8 @@
       gap: 6px;
       font-size: 0.75rem;
       font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
       color: #166534;
       background: #dcfce7;
       padding: 5px 12px;
@@ -1519,10 +1521,10 @@
       </div>
 
       <div class="header-meta">
-        <div class="status-badge">
-          <span class="status-dot"></span>
-          <span>Ready (6-Clue Quantum Model)</span>
-        </div>
+        <button id="statusBadgeBtn" type="button" class="status-badge" onclick="openBackendModal()" title="Click to configure live backend server">
+          <span id="statusDot" class="status-dot"></span>
+          <span id="statusText">Checking Model...</span>
+        </button>
         <button class="btn-outline" onclick="window.print()">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
           <span>Print Report</span>
@@ -1919,6 +1921,30 @@
     </div>
   </main>
 
+  <!-- Backend Connection Modal -->
+  <div id="backendModal" class="modal-backdrop" style="display:none;">
+    <div class="modal-box" style="max-width:460px;">
+      <div class="modal-header">
+        <span class="modal-title">Backend Server Connection</span>
+        <button class="modal-close" onclick="closeBackendModal()">&times;</button>
+      </div>
+      <div class="modal-body" style="gap:12px;">
+        <p style="font-size:0.82rem; color:var(--text-secondary); line-height:1.5;">
+          Sample photos work automatically in browser preview mode. To check your own uploaded photos with the live Python + Quantum model, connect a running backend server (for example <code style="background:#f1f5f9;padding:1px 5px;border-radius:4px;">http://127.0.0.1:8000</code>).
+        </p>
+        <div>
+          <label for="backendUrlInput" style="display:block; font-size:0.76rem; font-weight:600; color:var(--text-secondary); margin-bottom:4px;">Backend API URL</label>
+          <input id="backendUrlInput" type="url" class="library-search" placeholder="http://127.0.0.1:8000">
+        </div>
+        <div id="backendModalStatus" style="font-size:0.76rem; color:var(--text-muted);"></div>
+        <div class="camera-controls">
+          <button type="button" class="btn-capture" onclick="saveBackendUrl()">Connect</button>
+          <button type="button" class="btn-outline" onclick="usePreviewMode()">Use Preview Mode</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Live Camera Capture Modal -->
   <div id="cameraModal" class="modal-backdrop" style="display:none;">
     <div class="modal-box">
@@ -1944,6 +1970,10 @@
     // State
     let currentData = null;
     let selectedFile = null;
+    let currentDemoSampleId = null;
+    let apiBaseUrl = '';
+    let isStaticPreviewMode = false;
+    let demoStore = null;
     let libraryCases = [];
     let openedCases = [];
     let activeCaseKey = null;
@@ -1959,6 +1989,7 @@
 
     const MAX_FILE_BYTES = 10 * 1024 * 1024;
     const ALLOWED_EXT_RE = /\.(jpe?g|png|webp|bmp|jfif|tiff?|gif)$/i;
+    const API_STORAGE_KEY = 'skin_check_api_base';
 
     // Elements
     const fileInput = document.getElementById('fileInput');
@@ -2178,6 +2209,7 @@
       const entry = openedCases.find((c) => c.key === caseKey);
       if (!entry) return;
       clearUploadError();
+      currentDemoSampleId = null;
       selectedFile = entry.file;
       activeCaseKey = entry.key;
       btnAnalyze.disabled = false;
@@ -2209,19 +2241,270 @@
       renderClinicalLibrary();
     }
 
-    async function fetchClinicalLibrary(preserveActive = false) {
-      try {
-        const res = await fetch('/api/samples');
-        if (!res.ok) throw new Error('Could not load clinical library');
-        const data = await res.json();
-        libraryCases = Array.isArray(data.samples) ? data.samples : [];
-        renderClinicalLibrary();
+    function setStatusBadge(live, label) {
+      const dot = document.getElementById('statusDot');
+      const txt = document.getElementById('statusText');
+      const btn = document.getElementById('statusBadgeBtn');
+      if (live) {
+        dot.style.background = '#16a34a';
+        btn.style.background = '#ecfdf5';
+        btn.style.borderColor = '#a7f3d0';
+        btn.style.color = '#065f46';
+      } else {
+        dot.style.background = '#d97706';
+        btn.style.background = '#fffbeb';
+        btn.style.borderColor = '#fde68a';
+        btn.style.color = '#92400e';
+      }
+      txt.textContent = label;
+    }
 
+    function openBackendModal() {
+      document.getElementById('backendUrlInput').value = apiBaseUrl || localStorage.getItem(API_STORAGE_KEY) || 'http://127.0.0.1:8000';
+      document.getElementById('backendModalStatus').textContent = isStaticPreviewMode
+        ? 'Currently in browser preview mode (sample photos only).'
+        : `Connected to ${apiBaseUrl || window.location.origin}.`;
+      document.getElementById('backendModal').style.display = 'flex';
+    }
+
+    function closeBackendModal() {
+      document.getElementById('backendModal').style.display = 'none';
+    }
+
+    async function probeHealth(base) {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 1400);
+      try {
+        const res = await fetch(`${base}/health`, { signal: ctrl.signal });
+        if (!res.ok) return false;
+        const data = await res.json();
+        return data && data.status === 'ok';
+      } catch (_) {
+        return false;
+      } finally {
+        clearTimeout(t);
+      }
+    }
+
+    async function saveBackendUrl() {
+      const raw = (document.getElementById('backendUrlInput').value || '').trim().replace(/\/+$/, '');
+      const statusEl = document.getElementById('backendModalStatus');
+      if (!raw) {
+        statusEl.textContent = 'Please enter a valid URL or click Use Preview Mode.';
+        return;
+      }
+      statusEl.textContent = 'Connecting...';
+      const ok = await probeHealth(raw);
+      if (!ok) {
+        statusEl.textContent = `Could not reach ${raw}/health. Make sure the server is running.`;
+        return;
+      }
+      localStorage.setItem(API_STORAGE_KEY, raw);
+      apiBaseUrl = raw;
+      isStaticPreviewMode = false;
+      setStatusBadge(true, 'Live Model Connected');
+      closeBackendModal();
+      await fetchClinicalLibrary(false);
+    }
+
+    async function usePreviewMode() {
+      localStorage.removeItem(API_STORAGE_KEY);
+      apiBaseUrl = '';
+      isStaticPreviewMode = true;
+      closeBackendModal();
+      await fetchClinicalLibrary(false);
+    }
+
+    async function loadStaticDemoData() {
+      const candidates = ['./demo_data.json', './backend/static/demo_data.json', '/demo_data.json'];
+      for (const url of candidates) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const data = await res.json();
+          if (data && Array.isArray(data.samples) && data.results) {
+            const prefix = url.includes('backend/static') ? './backend/static/samples/' : './samples/';
+            data.samples = data.samples.map((s) => ({ ...s, url: `${prefix}${s.id}` }));
+            return data;
+          }
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    function sampleColorStop(stops, t) {
+      const clamped = Math.max(0, Math.min(1, t));
+      const scaled = clamped * (stops.length - 1);
+      const i = Math.min(stops.length - 2, Math.floor(scaled));
+      const f = scaled - i;
+      const a = stops[i];
+      const b = stops[i + 1];
+      return [
+        Math.round(a[0] + (b[0] - a[0]) * f),
+        Math.round(a[1] + (b[1] - a[1]) * f),
+        Math.round(a[2] + (b[2] - a[2]) * f)
+      ];
+    }
+
+    function mapColor(t, colormap) {
+      const palettes = {
+        turbo: [[48, 18, 59], [40, 120, 240], [34, 210, 180], [230, 220, 50], [240, 90, 20], [122, 4, 3]],
+        jet: [[0, 0, 140], [0, 140, 255], [0, 255, 160], [255, 230, 0], [255, 60, 0], [130, 0, 0]],
+        viridis: [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]],
+        inferno: [[0, 0, 4], [87, 16, 110], [188, 55, 84], [249, 142, 9], [252, 255, 164]]
+      };
+      return sampleColorStop(palettes[colormap] || palettes.turbo, t);
+    }
+
+    function renderGridToDataUrls(grid, origImg, colormap, alpha = 0.55) {
+      const w = origImg.naturalWidth || 256;
+      const h = origImg.naturalHeight || 256;
+      const rows = grid.length;
+      const cols = grid[0].length;
+
+      const smallCanvas = document.createElement('canvas');
+      smallCanvas.width = cols;
+      smallCanvas.height = rows;
+      const sctx = smallCanvas.getContext('2d');
+      const imgData = sctx.createImageData(cols, rows);
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          const [r, g, b] = mapColor(grid[y][x], colormap);
+          const idx = (y * cols + x) * 4;
+          imgData.data[idx] = r;
+          imgData.data[idx + 1] = g;
+          imgData.data[idx + 2] = b;
+          imgData.data[idx + 3] = 255;
+        }
+      }
+      sctx.putImageData(imgData, 0, 0);
+
+      const heatCanvas = document.createElement('canvas');
+      heatCanvas.width = w;
+      heatCanvas.height = h;
+      const hctx = heatCanvas.getContext('2d');
+      hctx.imageSmoothingEnabled = true;
+      hctx.drawImage(smallCanvas, 0, 0, w, h);
+
+      const overCanvas = document.createElement('canvas');
+      overCanvas.width = w;
+      overCanvas.height = h;
+      const octx = overCanvas.getContext('2d');
+      octx.drawImage(origImg, 0, 0, w, h);
+      octx.globalAlpha = alpha;
+      octx.drawImage(heatCanvas, 0, 0, w, h);
+      octx.globalAlpha = 1;
+
+      return {
+        heatmap: heatCanvas.toDataURL('image/jpeg', 0.9),
+        overlay: overCanvas.toDataURL('image/jpeg', 0.9)
+      };
+    }
+
+    function loadImageElement(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('Could not load sample image'));
+        img.src = src;
+      });
+    }
+
+    async function renderStaticDemoSample(sampleId) {
+      const sample = libraryCases.find((s) => s.id === sampleId);
+      const baseRes = demoStore && demoStore.results ? demoStore.results[sampleId] : null;
+      if (!sample || !baseRes) {
+        throw new Error('Sample preview data not found.');
+      }
+
+      const origImg = await loadImageElement(sample.url);
+      const origCanvas = document.createElement('canvas');
+      origCanvas.width = origImg.naturalWidth || 256;
+      origCanvas.height = origImg.naturalHeight || 256;
+      origCanvas.getContext('2d').drawImage(origImg, 0, 0, origCanvas.width, origCanvas.height);
+      const origUrl = origCanvas.toDataURL('image/jpeg', 0.92);
+
+      const colormap = document.getElementById('colormapSelect').value;
+      const condGrids = baseRes.grids.condition_grids || {};
+      const condOverlays = {};
+      const condHeatmaps = {};
+      for (const cid of ['monkeypox', 'chickenpox', 'measles', 'normal']) {
+        const g = condGrids[cid] || baseRes.grids.quantum_grid;
+        const rendered = renderGridToDataUrls(g, origImg, colormap, 0.55);
+        condOverlays[cid] = rendered.overlay;
+        condHeatmaps[cid] = rendered.heatmap;
+      }
+
+      currentDemoSampleId = sampleId;
+      currentData = {
+        ...baseRes,
+        images: {
+          original: origUrl,
+          quantum_overlay: condOverlays.monkeypox,
+          quantum_heatmap: condHeatmaps.monkeypox,
+          classical_overlay: condOverlays.chickenpox,
+          classical_heatmap: condHeatmaps.chickenpox,
+          condition_overlays: condOverlays,
+          condition_heatmaps: condHeatmaps
+        }
+      };
+      activeCondition = currentData.top_condition_id || 'monkeypox';
+      renderAll();
+    }
+
+    async function fetchClinicalLibrary(preserveActive = false) {
+      const urlParams = new URLSearchParams(window.location.search);
+      const paramApi = (urlParams.get('api') || '').trim().replace(/\/+$/, '');
+      const savedApi = (localStorage.getItem(API_STORAGE_KEY) || '').trim().replace(/\/+$/, '');
+      const isGithubPages = window.location.hostname.endsWith('github.io') || window.location.protocol === 'file:';
+
+      if (paramApi) {
+        apiBaseUrl = paramApi;
+        localStorage.setItem(API_STORAGE_KEY, paramApi);
+      } else if (savedApi) {
+        apiBaseUrl = savedApi;
+      } else if (!isGithubPages) {
+        apiBaseUrl = '';
+      } else {
+        const localOk = await probeHealth('http://127.0.0.1:8000');
+        apiBaseUrl = localOk ? 'http://127.0.0.1:8000' : '';
+      }
+
+      const tryLive = apiBaseUrl !== '' || !isGithubPages;
+      if (tryLive) {
+        try {
+          const res = await fetch(`${apiBaseUrl}/api/samples`);
+          if (!res.ok) throw new Error('Backend unavailable');
+          const data = await res.json();
+          isStaticPreviewMode = false;
+          setStatusBadge(true, 'Live Model Connected');
+          libraryCases = (Array.isArray(data.samples) ? data.samples : []).map((s) => ({
+            ...s,
+            url: s.url.startsWith('http') ? s.url : `${apiBaseUrl}${s.url}`
+          }));
+          renderClinicalLibrary();
+          if (!preserveActive && libraryCases.length > 0 && !selectedFile) {
+            await loadSample(libraryCases[0].id);
+          }
+          return;
+        } catch (_) {
+          // Fall back to static preview data
+        }
+      }
+
+      demoStore = await loadStaticDemoData();
+      if (demoStore) {
+        isStaticPreviewMode = true;
+        setStatusBadge(false, 'Preview Mode • Connect Server');
+        libraryCases = demoStore.samples;
+        renderClinicalLibrary();
         if (!preserveActive && libraryCases.length > 0 && !selectedFile) {
           await loadSample(libraryCases[0].id);
         }
-      } catch (err) {
-        caseList.innerHTML = `<div class="case-empty">Could not load sample photos: ${err.message}</div>`;
+      } else {
+        setStatusBadge(false, 'Offline');
+        caseList.innerHTML = `<div class="case-empty">Could not load sample photos or connect to a backend server.</div>`;
       }
     }
 
@@ -2382,7 +2665,14 @@
       btnAnalyze.innerHTML = '<span class="spinner"></span><span>Opening Photo...</span>';
 
       try {
-        const res = await fetch(`/samples/${encodeURIComponent(sampleId)}`);
+        if (isStaticPreviewMode) {
+          selectedFile = null;
+          await renderStaticDemoSample(sampleId);
+          return;
+        }
+        const sample = libraryCases.find((s) => s.id === sampleId);
+        const sampleUrl = sample ? sample.url : `${apiBaseUrl}/samples/${encodeURIComponent(sampleId)}`;
+        const res = await fetch(sampleUrl);
         if (!res.ok) throw new Error('Could not open sample photo');
         const blob = await res.blob();
         selectedFile = new File([blob], sampleId, { type: blob.type || 'image/jpeg' });
@@ -2400,6 +2690,12 @@
     async function analyzeImage() {
       if (!selectedFile) return;
       clearUploadError();
+
+      if (isStaticPreviewMode) {
+        showUploadError('Preview mode only checks the 8 sample photos. To check your own photo, run the Python server locally or click "Preview Mode • Connect Server" in the top right.');
+        return;
+      }
+
       btnAnalyze.disabled = true;
       btnAnalyze.innerHTML = '<span class="spinner"></span><span>Checking Photo...</span>';
 
@@ -2409,7 +2705,7 @@
         fd.append('file', selectedFile);
         fd.append('colormap', colormap);
 
-        const res = await fetch('/explain', { method: 'POST', body: fd });
+        const res = await fetch(`${apiBaseUrl}/explain`, { method: 'POST', body: fd });
         if (!res.ok) {
           let detail = 'Could not check this photo';
           try {
@@ -2419,6 +2715,7 @@
           throw new Error(detail);
         }
 
+        currentDemoSampleId = null;
         currentData = await res.json();
         // Default explained condition to top predicted condition
         activeCondition = currentData.top_condition_id || 'monkeypox';
@@ -2635,7 +2932,9 @@
     }
 
     function onColormapChange() {
-      if (selectedFile) {
+      if (isStaticPreviewMode && currentDemoSampleId) {
+        renderStaticDemoSample(currentDemoSampleId);
+      } else if (selectedFile) {
         analyzeImage();
       }
     }
