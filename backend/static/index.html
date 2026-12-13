@@ -544,26 +544,30 @@
       handleFile(e.dataTransfer.files[0]);
     });
 
-    function describeResult(label) {
-      if (label === "monkeypox-like") {
+    function describeClass(cls, confidencePct) {
+      if (cls === "Normal") {
         return {
-          tone: "high",
-          title: "Looks similar to Monkeypox",
-          desc: "The model noticed features that resemble Monkeypox rather than Chickenpox, Measles, or Normal skin. Consider having a clinician take a look."
+          tone: "low",
+          title: `Normal skin (${confidencePct}%)`,
+          desc: "The image most closely matches normal skin across the 4 trained classes."
         };
       }
-      if (label === "uncertain") {
+      if (cls === "Monkeypox") {
         return {
-          tone: "mid",
-          title: "Result is unclear",
-          desc: "The score sits in the middle range between Monkeypox and the other 3 categories (Chickenpox, Measles, Normal). Try a clearer photo or consult a doctor."
+          tone: "high",
+          title: `Monkeypox (${confidencePct}%)`,
+          desc: "The image most closely matches Monkeypox among the 4 trained classes. Consider consulting a clinician."
         };
       }
       return {
-        tone: "low",
-        title: "More likely Chickenpox, Measles, or Normal",
-        desc: "The model did not find strong signs of Monkeypox. The current weights group Chickenpox, Measles, and Normal skin together."
+        tone: "mid",
+        title: `${cls} (${confidencePct}%)`,
+        desc: `The image most closely matches ${cls} among the 4 trained classes. Consider consulting a clinician.`
       };
+    }
+
+    function topEntry(probObj) {
+      return Object.entries(probObj).sort((a, b) => b[1] - a[1])[0];
     }
 
     checkBtn.addEventListener("click", async () => {
@@ -581,76 +585,45 @@
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.detail || "Could not analyse this image.");
 
-        const qPct = (data.p_monkeypox_quantum * 100).toFixed(1);
-        const cPct = (data.p_monkeypox_classical * 100).toFixed(1);
-        const otherPct = (100 - data.p_monkeypox_quantum * 100).toFixed(1);
-        const info = describeResult(data.label);
+        const probs = data.probabilities || {};
+        const topClass = data.predicted_class || data.label;
+        const confPct = ((data.confidence ?? probs[topClass] ?? 0) * 100).toFixed(1);
+        const info = describeClass(topClass, confPct);
 
-        let classRowsHtml = "";
-        let classNoteHtml = "";
-        if (data.probabilities) {
-          const classes = ["Monkeypox", "Chickenpox", "Measles", "Normal"];
-          const topClass = classes.reduce((a, b) => (data.probabilities[a] ?? 0) >= (data.probabilities[b] ?? 0) ? a : b);
-          classRowsHtml = classes.map((name) => {
-            const pct = ((data.probabilities[name] ?? 0) * 100).toFixed(1);
-            const active = name === topClass ? "active" : "";
-            return `<div class="class-row ${active}"><span>${name}</span><span class="class-badge">${pct}%</span></div>`;
-          }).join("");
-        } else {
-          const mpActive = data.label === "monkeypox-like" ? "active" : "";
+        const orderedClasses = ["Monkeypox", "Chickenpox", "Measles", "Normal"]
+          .sort((a, b) => (probs[b] ?? 0) - (probs[a] ?? 0));
 
-          classRowsHtml = `
-            <div class="class-row ${mpActive}">
-              <span>Monkeypox</span>
-              <span class="class-badge">${qPct}%</span>
-            </div>
-            <div class="class-row">
-              <span>Chickenpox</span>
-              <span class="class-badge">— (needs 4-class weights)</span>
-            </div>
-            <div class="class-row">
-              <span>Measles</span>
-              <span class="class-badge">— (needs 4-class weights)</span>
-            </div>
-            <div class="class-row">
-              <span>Normal</span>
-              <span class="class-badge">— (needs 4-class weights)</span>
-            </div>
-          `;
-          classNoteHtml = `<p class="class-note">Only Monkeypox vs. non-Monkeypox is scored by the current binary weights. Replace encoder.pth / vqc.pt with 4-class weights to score Chickenpox, Measles, and Normal individually.</p>`;
-        }
+        const classRowsHtml = orderedClasses.map((name) => {
+          const pct = ((probs[name] ?? 0) * 100).toFixed(1);
+          const active = name === topClass ? "active" : "";
+          return `<div class="class-row ${active}"><span>${name}</span><span class="class-badge">${pct}%</span></div>`;
+        }).join("");
+
+        const [qTop, qVal] = data.quantum_probabilities ? topEntry(data.quantum_probabilities) : [topClass, 0];
+        const [cTop, cVal] = data.classical_probabilities ? topEntry(data.classical_probabilities) : [topClass, 0];
 
         resultCard.innerHTML = `
           <h2 class="verdict ${info.tone}">${info.title}</h2>
           <p class="verdict-desc">${info.desc}</p>
           <div class="score-row">
-            <span>Monkeypox similarity</span>
-            <span class="score-val">${qPct}%</span>
+            <span>Confidence for ${topClass}</span>
+            <span class="score-val">${confPct}%</span>
           </div>
-          <div class="bar"><div class="bar-fill ${info.tone}" style="width: ${qPct}%"></div></div>
+          <div class="bar"><div class="bar-fill ${info.tone}" style="width: ${confPct}%"></div></div>
           <div class="class-list">
-            <p class="class-list-title">4-Class Screening</p>
+            <p class="class-list-title">All 4 Classes</p>
             ${classRowsHtml}
-            ${classNoteHtml}
           </div>
           <details>
             <summary>Model details</summary>
             <div class="detail-grid">
               <div class="detail-item">
-                <span>Monkeypox (Quantum VQC)</span>
-                <strong>${qPct}%</strong>
+                <span>Quantum VQC top class</span>
+                <strong>${qTop} (${(qVal * 100).toFixed(1)}%)</strong>
               </div>
               <div class="detail-item">
-                <span>Chickenpox / Measles / Normal</span>
-                <strong>${otherPct}%</strong>
-              </div>
-              <div class="detail-item">
-                <span>Monkeypox (Classical head)</span>
-                <strong>${cPct}%</strong>
-              </div>
-              <div class="detail-item">
-                <span>Model scope</span>
-                <strong>4 classes (binary head)</strong>
+                <span>Classical head top class</span>
+                <strong>${cTop} (${(cVal * 100).toFixed(1)}%)</strong>
               </div>
             </div>
           </details>

@@ -47,9 +47,7 @@ def predict(file: UploadFile = File(...)):
         r = predictor.predict(data)
     except Exception:
         raise HTTPException(422, "Could not read the image.")
-    p = r["p_monkeypox_quantum"]
-    label = "uncertain" if 0.35 <= p <= 0.65 else ("monkeypox-like" if p > 0.65 else "other")
-    return {**r, "label": label,
+    return {**r, "label": r["predicted_class"],
             "disclaimer": "Research prototype. Not a medical diagnosis. See a clinician."}
 
 

@@ -36,9 +36,11 @@ def test_predict_valid_image():
     )
     assert res.status_code == 200
     body = res.json()
-    assert 0.0 <= body["p_monkeypox_quantum"] <= 1.0
-    assert 0.0 <= body["p_monkeypox_classical"] <= 1.0
-    assert body["label"] in ("monkeypox-like", "uncertain", "other")
+    classes = ("Chickenpox", "Measles", "Monkeypox", "Normal")
+    assert body["label"] in classes
+    assert body["predicted_class"] in classes
+    assert set(body["probabilities"].keys()) == set(classes)
+    assert abs(sum(body["probabilities"].values()) - 1.0) < 1e-4
     assert "disclaimer" in body
 
 
