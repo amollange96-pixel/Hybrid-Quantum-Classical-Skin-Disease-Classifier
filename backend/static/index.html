@@ -598,32 +598,26 @@
           }).join("");
         } else {
           const mpActive = data.label === "monkeypox-like" ? "active" : "";
-          const otherActive = data.label === "other" ? "active" : "";
-          const otherTag = data.label === "other"
-            ? `Grouped (${otherPct}% combined)`
-            : data.label === "uncertain"
-              ? `Uncertain (${otherPct}% combined)`
-              : `Low (${otherPct}% combined)`;
 
           classRowsHtml = `
             <div class="class-row ${mpActive}">
               <span>Monkeypox</span>
               <span class="class-badge">${qPct}%</span>
             </div>
-            <div class="class-row ${otherActive}">
+            <div class="class-row">
               <span>Chickenpox</span>
-              <span class="class-badge">${otherTag}</span>
+              <span class="class-badge">— (needs 4-class weights)</span>
             </div>
-            <div class="class-row ${otherActive}">
+            <div class="class-row">
               <span>Measles</span>
-              <span class="class-badge">${otherTag}</span>
+              <span class="class-badge">— (needs 4-class weights)</span>
             </div>
-            <div class="class-row ${otherActive}">
+            <div class="class-row">
               <span>Normal</span>
-              <span class="class-badge">${otherTag}</span>
+              <span class="class-badge">— (needs 4-class weights)</span>
             </div>
           `;
-          classNoteHtml = `<p class="class-note">Current model weights are binary (Monkeypox vs. Other), so Chickenpox, Measles, and Normal share the non-Monkeypox score.</p>`;
+          classNoteHtml = `<p class="class-note">Only Monkeypox vs. non-Monkeypox is scored by the current binary weights. Replace encoder.pth / vqc.pt with 4-class weights to score Chickenpox, Measles, and Normal individually.</p>`;
         }
 
         resultCard.innerHTML = `
