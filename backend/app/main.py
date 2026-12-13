@@ -8,7 +8,14 @@ from .model import Predictor
 BASE = Path(__file__).resolve().parent.parent
 app = FastAPI(title="Monkeypox Screening API (research prototype)")
 app.add_middleware(CORSMiddleware, allow_origins=os.getenv("ALLOWED_ORIGINS", "*").split(","),
-                   allow_methods=["POST", "GET"], allow_headers=["*"])
+                   allow_methods=["POST", "GET", "OPTIONS"], allow_headers=["*"])
+
+
+@app.middleware("http")
+async def add_private_network_header(request, call_next):
+    response = await call_next(request)
+    response.headers["Access-Control-Allow-Private-Network"] = "true"
+    return response
 predictor = Predictor(BASE / "weights" / "encoder.pth", BASE / "weights" / "vqc.pt")
 MAX_BYTES = 5 * 1024 * 1024
 
