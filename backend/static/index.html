@@ -243,6 +243,52 @@
     .bar-fill.mid { background: var(--warn); }
     .bar-fill.low { background: var(--ok); }
 
+    .class-list {
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .class-list-title {
+      font-size: 13px;
+      font-weight: 600;
+      margin: 0 0 8px;
+      color: var(--text);
+    }
+
+    .class-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      border-radius: 6px;
+      background: var(--bg);
+      margin-bottom: 6px;
+      font-size: 13.5px;
+    }
+
+    .class-row.active {
+      background: #edf5f3;
+      border: 1px solid #c5ded9;
+      font-weight: 600;
+    }
+
+    .class-badge {
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .class-row.active .class-badge {
+      color: var(--accent);
+    }
+
+    .class-note {
+      margin: 6px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
     details {
       margin-top: 16px;
       padding-top: 12px;
@@ -540,6 +586,46 @@
         const otherPct = (100 - data.p_monkeypox_quantum * 100).toFixed(1);
         const info = describeResult(data.label);
 
+        let classRowsHtml = "";
+        let classNoteHtml = "";
+        if (data.probabilities) {
+          const classes = ["Monkeypox", "Chickenpox", "Measles", "Normal"];
+          const topClass = classes.reduce((a, b) => (data.probabilities[a] ?? 0) >= (data.probabilities[b] ?? 0) ? a : b);
+          classRowsHtml = classes.map((name) => {
+            const pct = ((data.probabilities[name] ?? 0) * 100).toFixed(1);
+            const active = name === topClass ? "active" : "";
+            return `<div class="class-row ${active}"><span>${name}</span><span class="class-badge">${pct}%</span></div>`;
+          }).join("");
+        } else {
+          const mpActive = data.label === "monkeypox-like" ? "active" : "";
+          const otherActive = data.label === "other" ? "active" : "";
+          const otherTag = data.label === "other"
+            ? `Grouped (${otherPct}% combined)`
+            : data.label === "uncertain"
+              ? `Uncertain (${otherPct}% combined)`
+              : `Low (${otherPct}% combined)`;
+
+          classRowsHtml = `
+            <div class="class-row ${mpActive}">
+              <span>Monkeypox</span>
+              <span class="class-badge">${qPct}%</span>
+            </div>
+            <div class="class-row ${otherActive}">
+              <span>Chickenpox</span>
+              <span class="class-badge">${otherTag}</span>
+            </div>
+            <div class="class-row ${otherActive}">
+              <span>Measles</span>
+              <span class="class-badge">${otherTag}</span>
+            </div>
+            <div class="class-row ${otherActive}">
+              <span>Normal</span>
+              <span class="class-badge">${otherTag}</span>
+            </div>
+          `;
+          classNoteHtml = `<p class="class-note">Current model weights are binary (Monkeypox vs. Other), so Chickenpox, Measles, and Normal share the non-Monkeypox score.</p>`;
+        }
+
         resultCard.innerHTML = `
           <h2 class="verdict ${info.tone}">${info.title}</h2>
           <p class="verdict-desc">${info.desc}</p>
@@ -548,6 +634,11 @@
             <span class="score-val">${qPct}%</span>
           </div>
           <div class="bar"><div class="bar-fill ${info.tone}" style="width: ${qPct}%"></div></div>
+          <div class="class-list">
+            <p class="class-list-title">4-Class Screening</p>
+            ${classRowsHtml}
+            ${classNoteHtml}
+          </div>
           <details>
             <summary>Model details</summary>
             <div class="detail-grid">
