@@ -48,3 +48,17 @@ def test_predict_rejects_non_image():
         files={"file": ("notes.txt", b"not an image", "text/plain")},
     )
     assert res.status_code == 415
+
+
+def test_private_network_preflight():
+    res = client.options(
+        "/predict",
+        headers={
+            "Origin": "https://amollange96-pixel.github.io",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Private-Network": "true",
+        },
+    )
+    assert res.status_code == 200
+    assert res.headers.get("access-control-allow-private-network") == "true"
+
