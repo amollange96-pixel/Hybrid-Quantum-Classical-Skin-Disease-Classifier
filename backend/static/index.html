@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
   <title>Skin Lesion Screening</title>
   <style>
     :root {
@@ -339,7 +340,7 @@
           <span id="statusText">Checking server...</span>
         </div>
       </div>
-      <p class="subtitle">Upload a close-up skin photo to check for monkeypox-like features.</p>
+      <p class="subtitle">Screens close-up skin photos for <strong>Monkeypox</strong> against <strong>Chickenpox, Measles, and Normal</strong> skin.</p>
       <div class="api-box" id="apiBox" hidden>
         <p>Backend server is not reachable. Start the Python server locally or enter your hosted backend URL:</p>
         <div class="api-row">
@@ -501,21 +502,21 @@
       if (label === "monkeypox-like") {
         return {
           tone: "high",
-          title: "Looks similar to monkeypox",
-          desc: "The model noticed visual features that resemble monkeypox lesions. Consider having a clinician take a look."
+          title: "Looks similar to Monkeypox",
+          desc: "The model noticed features that resemble Monkeypox rather than Chickenpox, Measles, or Normal skin. Consider having a clinician take a look."
         };
       }
       if (label === "uncertain") {
         return {
           tone: "mid",
           title: "Result is unclear",
-          desc: "The score sits in the middle range, so the model cannot tell with confidence. Try a clearer, well-lit photo or consult a doctor."
+          desc: "The score sits in the middle range between Monkeypox and the other 3 categories (Chickenpox, Measles, Normal). Try a clearer photo or consult a doctor."
         };
       }
       return {
         tone: "low",
-        title: "Looks like another skin condition",
-        desc: "The model did not find strong signs of monkeypox in this photo."
+        title: "More likely Chickenpox, Measles, or Normal",
+        desc: "The model did not find strong signs of Monkeypox. The current weights group Chickenpox, Measles, and Normal skin together."
       };
     }
 
@@ -536,13 +537,14 @@
 
         const qPct = (data.p_monkeypox_quantum * 100).toFixed(1);
         const cPct = (data.p_monkeypox_classical * 100).toFixed(1);
+        const otherPct = (100 - data.p_monkeypox_quantum * 100).toFixed(1);
         const info = describeResult(data.label);
 
         resultCard.innerHTML = `
           <h2 class="verdict ${info.tone}">${info.title}</h2>
           <p class="verdict-desc">${info.desc}</p>
           <div class="score-row">
-            <span>Monkeypox similarity score</span>
+            <span>Monkeypox similarity</span>
             <span class="score-val">${qPct}%</span>
           </div>
           <div class="bar"><div class="bar-fill ${info.tone}" style="width: ${qPct}%"></div></div>
@@ -550,12 +552,20 @@
             <summary>Model details</summary>
             <div class="detail-grid">
               <div class="detail-item">
-                <span>Quantum circuit (VQC)</span>
+                <span>Monkeypox (Quantum VQC)</span>
                 <strong>${qPct}%</strong>
               </div>
               <div class="detail-item">
-                <span>Classical classifier</span>
+                <span>Chickenpox / Measles / Normal</span>
+                <strong>${otherPct}%</strong>
+              </div>
+              <div class="detail-item">
+                <span>Monkeypox (Classical head)</span>
                 <strong>${cPct}%</strong>
+              </div>
+              <div class="detail-item">
+                <span>Model scope</span>
+                <strong>4 classes (binary head)</strong>
               </div>
             </div>
           </details>
