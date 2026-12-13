@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skin Lesion Screening</title>
+  <style>
+    :root {
+      --bg: #f6f5f0;
+      --surface: #ffffff;
+      --border: #e2dfd7;
+      --text: #1c1e21;
+      --muted: #60656c;
+      --accent: #1f5f5b;
+      --accent-hover: #174946;
+      --ok: #256d4f;
+      --warn: #9a5b13;
+      --alert: #9e2a2b;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 36px 16px 56px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    .wrap {
+      max-width: 500px;
+      margin: 0 auto;
+    }
+
+    header {
+      margin-bottom: 20px;
+    }
+
+    .title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #b5b2a8;
+    }
+
+    .dot.online { background: var(--ok); }
+    .dot.offline { background: var(--alert); }
+
+    .subtitle {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+    }
+
+    .dropzone {
+      display: block;
+      border: 1.5px dashed #cbc7bd;
+      border-radius: 8px;
+      padding: 28px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background-color 0.15s;
+    }
+
+    .dropzone:hover,
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: #f9fbfa;
+    }
+
+    .dropzone strong {
+      display: block;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+
+    .dropzone span {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    .preview-box {
+      display: none;
+      margin-top: 4px;
+    }
+
+    .preview-box img {
+      display: block;
+      width: 100%;
+      max-height: 300px;
+      object-fit: contain;
+      background: #f2f1ec;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .file-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
+      font-size: 13px;
+      color: var(--muted);
+      gap: 12px;
+    }
+
+    .file-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .link-btn {
+      background: none;
+      border: 0;
+      padding: 0;
+      color: var(--accent);
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+      text-decoration: underline;
+      flex-shrink: 0;
+    }
+
+    .primary-btn {
+      width: 100%;
+      margin-top: 16px;
+      padding: 11px 16px;
+      border: 0;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      font: inherit;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.15s, opacity 0.15s;
+    }
+
+    .primary-btn:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .primary-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .error {
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #fdf2f2;
+      border: 1px solid #f2cfcf;
+      color: var(--alert);
+      font-size: 13.5px;
+    }
+
+    .result {
+      margin-top: 16px;
+    }
+
+    .verdict {
+      font-size: 18px;
+      font-weight: 600;
+      margin: 0 0 4px;
+    }
+
+    .verdict.high { color: var(--alert); }
+    .verdict.mid { color: var(--warn); }
+    .verdict.low { color: var(--ok); }
+
+    .verdict-desc {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .score-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13.5px;
+      margin-bottom: 6px;
+    }
+
+    .score-val {
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+
+    .bar {
+      height: 8px;
+      background: #eceae3;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .bar-fill.high { background: var(--alert); }
+    .bar-fill.mid { background: var(--warn); }
+    .bar-fill.low { background: var(--ok); }
+
+    details {
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    summary {
+      cursor: pointer;
+      user-select: none;
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .detail-grid {
+      margin-top: 10px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .detail-item {
+      background: var(--bg);
+      padding: 8px 10px;
+      border-radius: 6px;
+    }
+
+    .detail-item span {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .detail-item strong {
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      font-size: 14px;
+    }
+
+    footer {
+      margin-top: 16px;
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div class="title-row">
+        <h1>Skin Lesion Screening</h1>
+        <div class="status" id="status">
+          <span class="dot" id="statusDot"></span>
+          <span id="statusText">Checking server...</span>
+        </div>
+      </div>
+      <p class="subtitle">Upload a close-up skin photo to check for monkeypox-like features.</p>
+    </header>
+
+    <section class="card">
+      <label class="dropzone" id="dropzone" for="fileInput">
+        <strong>Choose a photo or drag it here</strong>
+        <span>JPG or PNG, up to 5 MB</span>
+      </label>
+      <input id="fileInput" type="file" accept="image/png,image/jpeg">
+
+      <div class="preview-box" id="previewBox">
+        <img id="previewImg" alt="Selected skin photo">
+        <div class="file-meta">
+          <span class="file-name" id="fileName"></span>
+          <button type="button" class="link-btn" id="changeBtn">Change photo</button>
+        </div>
+      </div>
+
+      <button type="button" class="primary-btn" id="checkBtn" disabled>Check photo</button>
+      <div id="errorBox" class="error" hidden></div>
+    </section>
+
+    <section class="card result" id="resultCard" hidden></section>
+
+    <footer>
+      Research prototype only — not a medical device or diagnosis. If you have skin symptoms or health concerns, please consult a qualified doctor.
+    </footer>
+  </main>
+
+  <script>
+    const MAX_BYTES = 5 * 1024 * 1024;
+    const API_BASE = (window.location.protocol === "file:" || (window.location.hostname === "127.0.0.1" && window.location.port !== "8000") || (window.location.hostname === "localhost" && window.location.port !== "8000"))
+      ? "http://127.0.0.1:8000"
+      : "";
+
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const previewBox = document.getElementById("previewBox");
+    const previewImg = document.getElementById("previewImg");
+    const fileName = document.getElementById("fileName");
+    const changeBtn = document.getElementById("changeBtn");
+    const checkBtn = document.getElementById("checkBtn");
+    const errorBox = document.getElementById("errorBox");
+    const resultCard = document.getElementById("resultCard");
+    const statusDot = document.getElementById("statusDot");
+    const statusText = document.getElementById("statusText");
+
+    let selectedFile = null;
+    let previewUrl = null;
+
+    async function checkHealth() {
+      try {
+        const res = await fetch(`${API_BASE}/health`);
+        if (!res.ok) throw new Error();
+        statusDot.className = "dot online";
+        statusText.textContent = "Model ready";
+      } catch {
+        statusDot.className = "dot offline";
+        statusText.textContent = "Server offline";
+      }
+    }
+
+    function showError(msg) {
+      errorBox.textContent = msg;
+      errorBox.hidden = false;
+    }
+
+    function clearError() {
+      errorBox.hidden = true;
+      errorBox.textContent = "";
+    }
+
+    function formatSize(bytes) {
+      if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    function handleFile(file) {
+      clearError();
+      resultCard.hidden = true;
+
+      if (!file) return;
+      if (!["image/jpeg", "image/jpg", "image/png"].includes(file.type)) {
+        showError("Please choose a JPG or PNG image.");
+        return;
+      }
+      if (file.size > MAX_BYTES) {
+        showError("That image is larger than 5 MB. Please pick a smaller file.");
+        return;
+      }
+
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = URL.createObjectURL(file);
+      selectedFile = file;
+
+      previewImg.src = previewUrl;
+      fileName.textContent = `${file.name} (${formatSize(file.size)})`;
+      dropzone.style.display = "none";
+      previewBox.style.display = "block";
+      checkBtn.disabled = false;
+    }
+
+    function resetSelection() {
+      selectedFile = null;
+      fileInput.value = "";
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+        previewUrl = null;
+      }
+      previewBox.style.display = "none";
+      dropzone.style.display = "block";
+      checkBtn.disabled = true;
+      resultCard.hidden = true;
+      clearError();
+    }
+
+    fileInput.addEventListener("change", (e) => handleFile(e.target.files[0]));
+    changeBtn.addEventListener("click", () => {
+      resetSelection();
+      fileInput.click();
+    });
+
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      handleFile(e.dataTransfer.files[0]);
+    });
+
+    function describeResult(label) {
+      if (label === "monkeypox-like") {
+        return {
+          tone: "high",
+          title: "Looks similar to monkeypox",
+          desc: "The model noticed visual features that resemble monkeypox lesions. Consider having a clinician take a look."
+        };
+      }
+      if (label === "uncertain") {
+        return {
+          tone: "mid",
+          title: "Result is unclear",
+          desc: "The score sits in the middle range, so the model cannot tell with confidence. Try a clearer, well-lit photo or consult a doctor."
+        };
+      }
+      return {
+        tone: "low",
+        title: "Looks like another skin condition",
+        desc: "The model did not find strong signs of monkeypox in this photo."
+      };
+    }
+
+    checkBtn.addEventListener("click", async () => {
+      if (!selectedFile) return;
+      clearError();
+      resultCard.hidden = true;
+      checkBtn.disabled = true;
+      checkBtn.textContent = "Checking photo...";
+
+      try {
+        const fd = new FormData();
+        fd.append("file", selectedFile);
+
+        const res = await fetch(`${API_BASE}/predict`, { method: "POST", body: fd });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || "Could not analyse this image.");
+
+        const qPct = (data.p_monkeypox_quantum * 100).toFixed(1);
+        const cPct = (data.p_monkeypox_classical * 100).toFixed(1);
+        const info = describeResult(data.label);
+
+        resultCard.innerHTML = `
+          <h2 class="verdict ${info.tone}">${info.title}</h2>
+          <p class="verdict-desc">${info.desc}</p>
+          <div class="score-row">
+            <span>Monkeypox similarity score</span>
+            <span class="score-val">${qPct}%</span>
+          </div>
+          <div class="bar"><div class="bar-fill ${info.tone}" style="width: ${qPct}%"></div></div>
+          <details>
+            <summary>Model details</summary>
+            <div class="detail-grid">
+              <div class="detail-item">
+                <span>Quantum circuit (VQC)</span>
+                <strong>${qPct}%</strong>
+              </div>
+              <div class="detail-item">
+                <span>Classical classifier</span>
+                <strong>${cPct}%</strong>
+              </div>
+            </div>
+          </details>
+        `;
+        resultCard.hidden = false;
+      } catch (err) {
+        showError(err.message === "Failed to fetch"
+          ? "Cannot reach the backend server. Make sure uvicorn is running on port 8000."
+          : err.message);
+      } finally {
+        checkBtn.disabled = false;
+        checkBtn.textContent = "Check photo";
+      }
+    });
+
+    checkHealth();
+  </script>
+</body>
+</html>
