@@ -288,6 +288,45 @@
       color: var(--muted);
       line-height: 1.45;
     }
+
+    .api-box {
+      margin-top: 12px;
+      padding: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13px;
+    }
+
+    .api-box p {
+      margin: 0 0 8px;
+      color: var(--muted);
+    }
+
+    .api-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .api-row input {
+      flex: 1;
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font: inherit;
+      font-size: 13px;
+    }
+
+    .api-row button {
+      padding: 7px 12px;
+      border: 0;
+      border-radius: 6px;
+      background: var(--accent);
+      color: #fff;
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -301,6 +340,13 @@
         </div>
       </div>
       <p class="subtitle">Upload a close-up skin photo to check for monkeypox-like features.</p>
+      <div class="api-box" id="apiBox" hidden>
+        <p>Backend server is not reachable. Start the Python server locally or enter your hosted backend URL:</p>
+        <div class="api-row">
+          <input id="apiInput" type="url" placeholder="http://127.0.0.1:8000">
+          <button type="button" id="apiSaveBtn">Connect</button>
+        </div>
+      </div>
     </header>
 
     <section class="card">
@@ -331,9 +377,12 @@
 
   <script>
     const MAX_BYTES = 5 * 1024 * 1024;
-    const API_BASE = (window.location.protocol === "file:" || (window.location.hostname === "127.0.0.1" && window.location.port !== "8000") || (window.location.hostname === "localhost" && window.location.port !== "8000"))
-      ? "http://127.0.0.1:8000"
-      : "";
+    const params = new URLSearchParams(window.location.search);
+    const isStaticHost = window.location.protocol === "file:"
+      || window.location.hostname.endsWith("github.io")
+      || ((window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") && window.location.port !== "8000");
+
+    let apiBase = (params.get("api") || localStorage.getItem("api_base") || (isStaticHost ? "http://127.0.0.1:8000" : "")).replace(/\/+$/, "");
 
     const dropzone = document.getElementById("dropzone");
     const fileInput = document.getElementById("fileInput");
@@ -346,21 +395,36 @@
     const resultCard = document.getElementById("resultCard");
     const statusDot = document.getElementById("statusDot");
     const statusText = document.getElementById("statusText");
+    const apiBox = document.getElementById("apiBox");
+    const apiInput = document.getElementById("apiInput");
+    const apiSaveBtn = document.getElementById("apiSaveBtn");
 
     let selectedFile = null;
     let previewUrl = null;
 
     async function checkHealth() {
+      statusDot.className = "dot";
+      statusText.textContent = "Checking server...";
       try {
-        const res = await fetch(`${API_BASE}/health`);
+        const res = await fetch(`${apiBase}/health`);
         if (!res.ok) throw new Error();
         statusDot.className = "dot online";
         statusText.textContent = "Model ready";
+        apiBox.hidden = true;
       } catch {
         statusDot.className = "dot offline";
         statusText.textContent = "Server offline";
+        apiInput.value = apiBase || "http://127.0.0.1:8000";
+        apiBox.hidden = false;
       }
     }
+
+    apiSaveBtn.addEventListener("click", () => {
+      apiBase = apiInput.value.trim().replace(/\/+$/, "");
+      if (apiBase) localStorage.setItem("api_base", apiBase);
+      else localStorage.removeItem("api_base");
+      checkHealth();
+    });
 
     function showError(msg) {
       errorBox.textContent = msg;
@@ -466,7 +530,7 @@
         const fd = new FormData();
         fd.append("file", selectedFile);
 
-        const res = await fetch(`${API_BASE}/predict`, { method: "POST", body: fd });
+        const res = await fetch(`${apiBase}/predict`, { method: "POST", body: fd });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.detail || "Could not analyse this image.");
 
